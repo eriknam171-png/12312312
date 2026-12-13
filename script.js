@@ -10,6 +10,7 @@
   const videoEl = document.getElementById('camera-video');
   const canvasEl = document.getElementById('photo-canvas');
   const previewImageEl = document.getElementById('preview-image');
+  const statusToastEl = document.getElementById('status-toast');
 
   const btnCapture = document.getElementById('btn-capture');
   const btnSwitchCamera = document.getElementById('btn-switch-camera');
@@ -35,13 +36,15 @@
   let selectedRearDeviceId = null;
   let isTorchOn = false;
   let isCapturing = false;
+  let isStreamReady = false;
 
   let currentPhotoBlob = null;
   let currentPhotoFile = null;
   let currentPhotoUrl = null;
+  let shotCounter = 0;
 
   let locationText = 'Chưa có dữ liệu vị trí GPS';
-  let clockTimer = null;
+  let toastTimer = null;
 
   const DAYS_VI = [
     'Chủ Nhật',
@@ -54,11 +57,26 @@
   ];
 
   // ==========================================
-  // 1. ĐỊNH DẠNG THỜI GIAN & CẬP NHẬT LIVE
+  // 1. HIỂN THỊ THÔNG BÁO NHANH (TOAST)
+  // ==========================================
+  function showToast(message, duration = 1800) {
+    if (!statusToastEl) return;
+    statusToastEl.textContent = message;
+    statusToastEl.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      statusToastEl.classList.add('hidden');
+    }, duration);
+  }
+
+  // ==========================================
+  // 2. ĐỊNH DẠNG THỜI GIAN & CẬP NHẬT LIVE
   // ==========================================
   function getFormattedDateTime(dateObj = new Date()) {
     const hours = String(dateObj.getHours()).padStart(2, '0');
     const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+    const seconds = String(dateObj.getSeconds()).padStart(2, '0');
+    const millis = String(dateObj.getMilliseconds()).padStart(3, '0');
     const day = String(dateObj.getDate()).padStart(2, '0');
     const month = String(dateObj.getMonth() + 1).padStart(2, '0');
     const year = dateObj.getFullYear();
@@ -68,7 +86,7 @@
       timeStr: `${hours}:${minutes}`,
       dateStr: `${day}/${month}/${year}`,
       dayStr: dayOfWeek,
-      fileStamp: `${year}${month}${day}_${hours}${minutes}${String(dateObj.getSeconds()).padStart(2, '0')}`
+      fileStamp: `${year}${month}${day}_${hours}${minutes}${seconds}_${millis}`
     };
   }
 
@@ -80,7 +98,7 @@
   }
 
   // ==========================================
-  // 2. ĐỊNH VỊ GPS & DỊCH ĐỊA CHỈ (REVERSE GEOCODING)
+  // 3. ĐỊNH VỊ GPS & DỊCH ĐỊA CHỈ
   // ==========================================
   function initGeolocation() {
     if (!('geolocation' in navigator)) {
@@ -129,7 +147,7 @@
   }
 
   // ==========================================
-  // 3. CHỌN ĐÚNG CẢM BIẾN CAMERA WIDE 1X IPHONE
+  // 4. CHỌN ĐÚNG CẢM BIẾN CAMERA WIDE 1X IPHONE
   // ==========================================
   async function findBestRearWideCamera() {
     try {
@@ -138,8 +156,6 @@
 
       if (videoInputs.length === 0) return null;
 
-      // Trên iOS Safari, nhãn camera sau thường có dạng:
-      // "Back Camera", "Back Dual Wide Camera", "Back Triple Camera", "Back Ultra Wide Camera", "Back Telephoto Camera"
       const rearCameras = videoInputs.filter((d) => {
         const label = (d.label || '').toLowerCase();
         return label.includes('back') || label.includes('rear') || label.includes('sau');
@@ -147,7 +163,6 @@
 
       if (rearCameras.length === 0) return null;
 
-      // Loại bỏ Ultra Wide (0.5x) và Telephoto (2x) để ưu tiên ống kính chính Wide 1x
       const mainWide = rearCameras.find((d) => {
         const label = (d.label || '').toLowerCase();
         const isUltraWide = label.includes('ultra');
@@ -162,6 +177,7 @@
   }
 
   function stopCurrentStream() {
+    isStreamReady = false;
     if (currentStream) {
       currentStream.getTracks().forEach((track) => track.stop());
       currentStream = null;
@@ -187,12 +203,24 @@
     }
   }
 
+  async function ensureCameraActive() {
+    if (currentStream && currentStream.active && videoEl.srcObject === currentStream) {
+      if (videoEl.paused) {
+        await videoEl.play().catch(() => {});
+      }
+      if (videoEl.readyState >= 2) {
+        isStreamReady = true;
+      }
+      return;
+    }
+    await startCamera();
+  }
+
   async function startCamera() {
     stopCurrentStream();
     showView(cameraView);
 
     try {
-      // Bước 1: Mở stream ban đầu theo facingMode để Safari cấp nhãn thiết bị (labels)
       const initialConstraints = {
         audio: false,
         video: {
@@ -202,7 +230,6 @@
         }
       };
 
-      // Nếu đã xác định được deviceId của cảm biến Wide 1x trước đó
       if (currentFacingMode === 'environment' && selectedRearDeviceId) {
         initialConstraints.video = {
           deviceId: { exact: selectedRearDeviceId },
@@ -213,7 +240,6 @@
 
       let stream = await navigator.mediaDevices.getUserMedia(initialConstraints);
 
-      // Bước 2: Kiểm tra danh sách camera sau khi có quyền để khóa đúng ống kính Wide 1x
       if (currentFacingMode === 'environment' && !selectedRearDeviceId) {
         const bestWide = await findBestRearWideCamera();
         const currentTrack = stream.getVideoTracks()[0];
@@ -234,7 +260,6 @@
           selectedRearDeviceId = currentSettings.deviceId;
         }
 
-        // Chỉ hiển thị nhãn khi trình duyệt thực sự xác nhận được camera
         const activeLabel = (stream.getVideoTracks()[0]?.label || '').toLowerCase();
         if (activeLabel.includes('wide') && !activeLabel.includes('ultra')) {
           cameraBadge.textContent = 'Wide 1x';
@@ -257,8 +282,8 @@
       }
 
       await videoEl.play();
+      isStreamReady = true;
 
-      // Kiểm tra hỗ trợ đèn Flash (Torch) trên Safari iOS
       const videoTrack = stream.getVideoTracks()[0];
       const capabilities = videoTrack && videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
       updateFlashUI(Boolean(capabilities.torch));
@@ -298,7 +323,7 @@
   }
 
   // ==========================================
-  // 4. CHỤP ẢNH & ĐÓNG DẤU CANVAS PHONG CÁCH TIMEMARK
+  // 5. CHỤP ẢNH, ĐÓNG DẤU & TỰ ĐỘNG LƯU LIÊN TỤC
   // ==========================================
   function drawRoundedRect(ctx, x, y, width, height, radius) {
     ctx.beginPath();
@@ -333,9 +358,24 @@
     return lines;
   }
 
+  function triggerDownload(url, fileName) {
+    if (!url || !fileName) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
   async function capturePhoto() {
-    if (isCapturing || !currentStream || videoEl.readyState < 2) return;
+    if (isCapturing) return;
+    await ensureCameraActive();
+    if (!currentStream || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+
     isCapturing = true;
+    btnCapture.disabled = true;
 
     // Hiệu ứng nháy màn trập
     shutterFlashEffect.classList.add('active');
@@ -349,7 +389,6 @@
       canvasEl.height = srcHeight;
       const ctx = canvasEl.getContext('2d');
 
-      // Vẽ khung hình gốc từ cảm biến (lật ngược nếu là camera trước)
       ctx.save();
       if (currentFacingMode === 'user') {
         ctx.translate(srcWidth, 0);
@@ -358,10 +397,8 @@
       ctx.drawImage(videoEl, 0, 0, srcWidth, srcHeight);
       ctx.restore();
 
-      // Đóng dấu thông tin lên ảnh
       renderTimemarkStamp(ctx, srcWidth, srcHeight);
 
-      // Xuất Blob JPEG chất lượng cao (0.95)
       const blob = await new Promise((resolve) => {
         canvasEl.toBlob((b) => resolve(b), 'image/jpeg', 0.95);
       });
@@ -372,30 +409,36 @@
         URL.revokeObjectURL(currentPhotoUrl);
       }
 
+      shotCounter += 1;
       const stampInfo = getFormattedDateTime();
-      const fileName = `IMG_${stampInfo.fileStamp}.jpg`;
+      const fileName = `IMG_${stampInfo.fileStamp}_${shotCounter}.jpg`;
 
       currentPhotoBlob = blob;
       currentPhotoFile = new File([blob], fileName, { type: 'image/jpeg' });
       currentPhotoUrl = URL.createObjectURL(blob);
 
-      previewImageEl.src = currentPhotoUrl;
-      showView(previewView);
+      // 1. Tự động lưu ảnh ngay khi chụp xong (không bắt bấm nút lưu)
+      triggerDownload(currentPhotoUrl, fileName);
+
+      // 2. Quay lại khung hình camera sẵn sàng chụp liên tục tấm tiếp theo
+      showView(cameraView);
+      await ensureCameraActive();
+      showToast(`Đã lưu ảnh #${shotCounter} — Sẵn sàng chụp tiếp`);
     } catch (err) {
-      alert('Có lỗi khi chụp ảnh, vui lòng thử lại.');
+      showToast('Có lỗi khi chụp ảnh, thử lại nhé', 2200);
     } finally {
       isCapturing = false;
+      btnCapture.disabled = false;
     }
   }
 
   function renderTimemarkStamp(ctx, width, height) {
     const now = getFormattedDateTime();
     const minEdge = Math.min(width, height);
-    const scale = minEdge / 1080; // Tỷ lệ chuẩn hóa theo độ phân giải thực tế của ảnh
+    const scale = minEdge / 1080;
 
     const margin = Math.round(36 * scale);
 
-    // Lớp gradient tối nhẹ ở đáy ảnh để chữ trắng luôn nổi bật
     const gradHeight = Math.round(260 * scale);
     const gradient = ctx.createLinearGradient(0, height - gradHeight, 0, height);
     gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -438,7 +481,6 @@
     const lineHeight = Math.round(34 * scale);
     const locationBlockHeight = locationLines.length * lineHeight;
 
-    // Vẽ dòng địa điểm từ dưới lên
     ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
@@ -448,7 +490,6 @@
       ctx.fillText(line, margin, yPos);
     });
 
-    // Vẽ Giờ chụp (HH:MM) lớn
     const timeBottomY = height - margin - locationBlockHeight - Math.round(14 * scale);
     const timeFontSize = Math.round(84 * scale);
     ctx.font = `700 ${timeFontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
@@ -457,7 +498,6 @@
 
     const timeWidth = ctx.measureText(now.timeStr).width;
 
-    // Vẽ thanh dọc màu cam ngăn cách
     const barX = margin + timeWidth + Math.round(18 * scale);
     const barW = Math.round(6 * scale);
     const barH = Math.round(66 * scale);
@@ -467,7 +507,6 @@
     drawRoundedRect(ctx, barX, barY, barW, barH, Math.round(3 * scale));
     ctx.fill();
 
-    // Vẽ Ngày/Tháng/Năm & Thứ trong tuần bên cạnh thanh cam
     const dateX = barX + barW + Math.round(16 * scale);
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#ffffff';
@@ -479,17 +518,12 @@
   }
 
   // ==========================================
-  // 5. LƯU ẢNH & CHIA SẺ QUA IOS SHARE SHEET
+  // 6. LƯU LẠI / CHIA SẺ QUA IOS SHARE SHEET
   // ==========================================
   function savePhoto() {
     if (!currentPhotoUrl || !currentPhotoFile) return;
-
-    const link = document.createElement('a');
-    link.href = currentPhotoUrl;
-    link.download = currentPhotoFile.name;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    triggerDownload(currentPhotoUrl, currentPhotoFile.name);
+    showToast('Đã lưu lại ảnh');
   }
 
   async function sharePhoto() {
@@ -503,18 +537,16 @@
         });
         return;
       } catch (err) {
-        // Người dùng bấm Hủy trên Share Sheet thì không báo lỗi
         if (err && err.name === 'AbortError') return;
       }
     }
 
-    // Phương án dự phòng nếu trình duyệt không hỗ trợ chia sẻ file trực tiếp
     savePhoto();
-    alert('Trình duyệt không hỗ trợ chia sẻ trực tiếp. Ảnh đã được tải về máy.');
+    showToast('Đã tải ảnh xuống máy');
   }
 
   // ==========================================
-  // 6. ĐIỀU HƯỚNG & QUẢN LÝ TÀI NGUYÊN SAFARI
+  // 7. ĐIỀU HƯỚNG & QUẢN LÝ TÀI NGUYÊN SAFARI
   // ==========================================
   function showView(targetView) {
     [cameraView, previewView, errorView].forEach((v) => v.classList.remove('active'));
@@ -530,15 +562,15 @@
 
   btnFlash.addEventListener('click', toggleFlash);
 
-  btnRetake.addEventListener('click', () => {
+  btnRetake.addEventListener('click', async () => {
     showView(cameraView);
+    await ensureCameraActive();
   });
 
   btnSave.addEventListener('click', savePhoto);
   btnShare.addEventListener('click', sharePhoto);
   btnRetry.addEventListener('click', startCamera);
 
-  // Tự giải phóng camera khi ẩn tab/thoát ứng dụng trên iOS và mở lại khi quay về
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopCurrentStream();
@@ -551,7 +583,7 @@
 
   // Khởi chạy ứng dụng ngay khi tải trang
   updateLiveClock();
-  clockTimer = setInterval(updateLiveClock, 1000);
+  setInterval(updateLiveClock, 1000);
   initGeolocation();
   startCamera();
 })();

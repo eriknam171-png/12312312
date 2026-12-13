@@ -14,7 +14,7 @@
   <main id="camera-view" class="view active">
     <video id="camera-video" autoplay playsinline muted></video>
 
-    <!-- Lớp phủ thông tin Live Preview (chỉ để căn bố cục trước khi chụp) -->
+    <!-- Lớp phủ thông tin Live Preview -->
     <div class="live-watermark-overlay" aria-hidden="true">
       <div class="wm-left">
         <div class="wm-top-row">
@@ -52,6 +52,9 @@
       </button>
     </header>
 
+    <!-- Thông báo trạng thái tự động lưu / chụp liên tục -->
+    <div id="status-toast" class="status-toast hidden" role="status" aria-live="polite"></div>
+
     <!-- Cụm nút chụp ảnh phía dưới -->
     <footer class="bottom-controls">
       <button id="btn-capture" class="shutter-btn" type="button" aria-label="Chụp ảnh">
@@ -71,10 +74,10 @@
 
     <div class="preview-actions">
       <button id="btn-retake" class="action-btn btn-secondary" type="button">
-        Chụp lại
+        Chụp tiếp
       </button>
       <button id="btn-save" class="action-btn btn-dark" type="button">
-        Lưu ảnh
+        Lưu lại
       </button>
       <button id="btn-share" class="action-btn btn-primary" type="button">
         Chia sẻ
