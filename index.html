@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>iPhone Camera - Timemark</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- MÀN HÌNH CAMERA CHÍNH -->
+  <main id="camera-view" class="view active">
+    <video id="camera-video" autoplay playsinline muted></video>
+
+    <!-- Lớp phủ thông tin Live Preview (chỉ để căn bố cục trước khi chụp) -->
+    <div class="live-watermark-overlay" aria-hidden="true">
+      <div class="wm-left">
+        <div class="wm-top-row">
+          <span id="live-time" class="wm-time">00:00</span>
+          <span class="wm-divider"></span>
+          <div class="wm-date-group">
+            <div id="live-date" class="wm-date">--/--/----</div>
+            <div id="live-day" class="wm-day">Đang tải...</div>
+          </div>
+        </div>
+        <div id="live-location" class="wm-location">Đang xác định vị trí GPS...</div>
+      </div>
+      <div class="wm-right">
+        <div class="wm-brand">Timemark</div>
+        <div class="wm-sub">100% Chân thực</div>
+      </div>
+    </div>
+
+    <!-- Thanh công cụ phía trên -->
+    <header class="top-controls">
+      <button id="btn-flash" class="icon-btn hidden" type="button" aria-label="Bật tắt đèn flash">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span id="flash-status-text">Tắt</span>
+      </button>
+
+      <div id="camera-badge" class="camera-badge">Wide 1x</div>
+
+      <button id="btn-switch-camera" class="icon-btn" type="button" aria-label="Đổi camera trước sau">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"></path>
+          <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"></path>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Cụm nút chụp ảnh phía dưới -->
+    <footer class="bottom-controls">
+      <button id="btn-capture" class="shutter-btn" type="button" aria-label="Chụp ảnh">
+        <span class="shutter-inner"></span>
+      </button>
+    </footer>
+
+    <!-- Hiệu ứng nháy màn hình khi chụp -->
+    <div id="shutter-flash-effect" class="shutter-flash"></div>
+  </main>
+
+  <!-- MÀN HÌNH XEM TRƯỚC & CHIA SẺ -->
+  <section id="preview-view" class="view">
+    <div class="preview-image-container">
+      <img id="preview-image" alt="Ảnh đã đóng dấu thời gian và địa điểm" />
+    </div>
+
+    <div class="preview-actions">
+      <button id="btn-retake" class="action-btn btn-secondary" type="button">
+        Chụp lại
+      </button>
+      <button id="btn-save" class="action-btn btn-dark" type="button">
+        Lưu ảnh
+      </button>
+      <button id="btn-share" class="action-btn btn-primary" type="button">
+        Chia sẻ
+      </button>
+    </div>
+  </section>
+
+  <!-- MÀN HÌNH BÁO LỖI QUYỀN CAMERA -->
+  <section id="error-view" class="view error-screen">
+    <div class="error-box">
+      <h2>Không thể mở Camera</h2>
+      <p id="error-message">Vui lòng cấp quyền truy cập Camera trong cài đặt Safari để sử dụng ứng dụng.</p>
+      <button id="btn-retry" class="action-btn btn-primary" type="button">Thử lại</button>
+    </div>
+  </section>
+
+  <!-- Canvas ẩn xử lý đóng dấu ảnh chất lượng gốc -->
+  <canvas id="photo-canvas" class="hidden"></canvas>
+
+  <script src="./script.js"></script>
+</body>
+</html>
